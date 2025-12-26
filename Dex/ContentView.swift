@@ -10,44 +10,165 @@ import CoreData
 
 struct ContentView: View {
     @Environment(\.managedObjectContext) private var viewContext
-
+    
+    @FetchRequest<Pokemon>(sortDescriptors: []) private var all
+    
     @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \Pokemon.id, ascending: true)],
-        animation: .default)
+        sortDescriptors: [NSSortDescriptor(key: "id", ascending: true)],
+        animation: .default
+    )
     private var pokedex: FetchedResults<Pokemon>
     
+    @State private var searchText = ""
+    @State private var filterByFavorites = false
+    
     let fetcher = FetchService()
+    
+    private var dynamicPredicate: NSPredicate {
+        
+        var predicates: [NSPredicate] = []
+        // Search predicate
+        if !searchText.isEmpty {
+            let namePredicate = NSPredicate(format: "name CONTAINS[cd] %@", searchText)
+            predicates.append(namePredicate)
+        }
+        // Filter by fevorite predicate
+        if filterByFavorites {
+            let favoritePredicate = NSPredicate(format: "favorite == %d", true)
+            predicates.append(favoritePredicate)
+        }
+        
+        // Combine predicate
+        
+        return NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+    }
 
     var body: some View {
-        NavigationView {
-            List {
-                ForEach(pokedex) { pokemon in
-                    NavigationLink {
-                        Text(pokemon.name ?? "No Name")
-                    } label: {
-                        Text(pokemon.name ?? "No Name")
-                    }
+        
+        if all.isEmpty {
+            ContentUnavailableView {
+                Label("No Pokemon", image: .nopokemon)
+            } description: {
+                Text("There is no Pokemon available. Please try again later.")
+            } actions: {
+                Button("Fetch Pokemon", systemImage: "antenna.radiowaves.left.and.right") {
+                    getPokemon(from: 1)
                 }
+                .buttonStyle(.borderedProminent)
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
+        } else {
+            NavigationStack {
+                
+                List {
+                    Section {
+                        ForEach(pokedex) { pokemon in
+                            NavigationLink(value: pokemon) {
+                                
+                                AsyncImage(url: pokemon.sprite) { image in
+                                    image
+                                        .resizable()
+                                        .scaledToFit()
+                                } placeholder: {
+                                    ProgressView()
+                                }
+                                .frame(width: 100, height: 100)
+                                
+                                VStack(alignment: .leading) {
+                                    HStack {
+                                        Text(pokemon.name!.capitalized)
+                                            .fontWeight(.bold)
+                                        
+                                        if pokemon.favorite {
+                                            Image(systemName: "star.fill")
+                                                .foregroundColor(.yellow)
+                                        }
+                                    }
+                                    
+                                    
+                                    HStack {
+                                        ForEach(pokemon.types!, id: \.self) { type in
+                                            Text(type.capitalized)
+                                                .font(.subheadline)
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(.black)
+                                                .padding(.horizontal, 13)
+                                                .padding(.vertical, 5)
+                                                .background(Color(type.description.capitalized))
+                                                .clipShape(.capsule)
+                                            
+                                        }
+                                    }
+                                    // HStack
+                                }
+                            } .swipeActions(edge: .leading) {
+                                Button(pokemon.favorite ? "Remove From Favorites" : "Add to Favorites", systemImage: "star") {
+                                    pokemon.favorite.toggle()
+                                    
+                                    do {
+                                        try viewContext.save()
+                                    } catch {
+                                        print(error)
+                                    }
+                                }
+                                .tint(pokemon.favorite ? .gray : .yellow)
+                            }
+                        }
+                    } // Section
+                    footer: {
+                        if all.count < 151 {
+                            ContentUnavailableView {
+                                Label("Missing Pokemon", image: .nopokemon)
+                            } description: {
+                                Text("The Fetch was intrupted. \n Fetch the rest items.")
+                            } actions: {
+                                Button("Fetch Pokemon", systemImage: "antenna.radiowaves.left.and.right") {
+                                    getPokemon(from: pokedex.count + 1)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
+                    // footer
                 }
-                ToolbarItem {
-                    Button("Add Item", systemImage: "plus") {
-                        getPokemon() 
+                .navigationBarTitle("Pokedex")
+                // List
+                .searchable(
+                    text: $searchText,
+                    placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Find a Pokémon"
+                )
+                
+                .autocorrectionDisabled()
+                .onChange(of: searchText) {
+                    pokedex.nsPredicate = self.dynamicPredicate
+                }
+                .onChange(of: filterByFavorites) {
+                    pokedex.nsPredicate = self.dynamicPredicate
+                }
+                .navigationDestination(for: Pokemon.self, destination: { pokemon in
+                    Text(pokemon.name ?? "No Name")
+                })
+                // List
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            filterByFavorites.toggle()
+                        } label: {
+                            Label("Filter By Favorites", systemImage: filterByFavorites ? "star.fill" :"star")
+                        }
+                        .tint(.yellow)
                     }
                 }
             }
         }
     }
     
-    private func getPokemon() {
+    private func getPokemon(from id: Int) {
         Task {
-            for id in 1...152 {
+            for i in id..<152 {
                 
                 do {
-                    let fetchPokemon = try await fetcher.fetchPokemon(id)
+                    let fetchPokemon = try await fetcher.fetchPokemon(i)
                     let pokemon = Pokemon(context: viewContext)
                     pokemon.id = fetchPokemon.id
                     pokemon.name = fetchPokemon.name
@@ -58,7 +179,9 @@ struct ContentView: View {
                     pokemon.specialAttack = fetchPokemon.specialAttack
                     pokemon.specialDefense = fetchPokemon.specialDefense
                     pokemon.speed = fetchPokemon.speed
+                    pokemon.sprite = fetchPokemon.sprite
                     pokemon.shiny = fetchPokemon.shiny
+                    
                     try viewContext.save()
                 }
                 catch {
