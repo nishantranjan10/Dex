@@ -9,6 +9,18 @@ import CoreData
 
 struct PersistenceController {
     static let shared = PersistenceController()
+    
+    static var previewPokemon: Pokemon {
+        let context = PersistenceController.preview.container.viewContext
+        
+        let fetchRequest: NSFetchRequest<Pokemon> = Pokemon.fetchRequest()
+        fetchRequest.fetchLimit = 1
+        do {
+            return try context.fetch(fetchRequest).first!
+        } catch {
+            fatalError("Couldn't fetch Pokemon: \(error)")
+        }
+    }
 
     @MainActor
     static let preview: PersistenceController = {
@@ -25,8 +37,8 @@ struct PersistenceController {
         newPokemom.specialAttack = 65
         newPokemom.specialDefense = 65
         newPokemom.speed = 45
-        newPokemom.sprite = URL(string: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/6.png")
-        newPokemom.shiny = URL(string: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/6.png")
+        newPokemom.spriteURL = URL(string: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/6.png")
+        newPokemom.shinyURL = URL(string: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/6.png")
        
         do {
             try viewContext.save()

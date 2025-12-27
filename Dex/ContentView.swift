@@ -64,7 +64,7 @@ struct ContentView: View {
                         ForEach(pokedex) { pokemon in
                             NavigationLink(value: pokemon) {
                                 
-                                AsyncImage(url: pokemon.sprite) { image in
+                                AsyncImage(url: pokemon.spriteURL) { image in
                                     image
                                         .resizable()
                                         .scaledToFit()
@@ -146,7 +146,8 @@ struct ContentView: View {
                     pokedex.nsPredicate = self.dynamicPredicate
                 }
                 .navigationDestination(for: Pokemon.self, destination: { pokemon in
-                    Text(pokemon.name ?? "No Name")
+                    //Text(pokemon.name ?? "No Name")
+                    PokemonDetail().environmentObject(pokemon)
                 })
                 // List
                 .toolbar {
@@ -179,10 +180,30 @@ struct ContentView: View {
                     pokemon.specialAttack = fetchPokemon.specialAttack
                     pokemon.specialDefense = fetchPokemon.specialDefense
                     pokemon.speed = fetchPokemon.speed
-                    pokemon.sprite = fetchPokemon.sprite
-                    pokemon.shiny = fetchPokemon.shiny
+                    pokemon.spriteURL = fetchPokemon.spriteURL
+                    pokemon.shinyURL = fetchPokemon.shinyURL
+                    pokemon.sprite = try await URLSession.shared.data(from: fetchPokemon.spriteURL).0
+                    pokemon.shiny = try await URLSession.shared.data(from: fetchPokemon.shinyURL).0
                     
                     try viewContext.save()
+                }
+                catch {
+                    print(error)
+                }
+            }
+            storeSprites()
+        }
+    }
+    
+    private func storeSprites() {
+        Task {
+            for pokemon in all {
+                do {
+                    pokemon.sprite = try await URLSession.shared.data(from: pokemon.spriteURL!).0
+                    pokemon.shiny = try await URLSession.shared.data(from: pokemon.shinyURL!).0
+                    try viewContext.save()
+                    
+                    print("Sprite Stored: \(pokemon.id): \(pokemon.name!.capitalized)")
                 }
                 catch {
                     print(error)
